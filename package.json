@@ -1,0 +1,13 @@
+{
+  "name": "meetrec",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Join a Google Meet class from your own Chrome at a set time and record it locally.",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "check": "node --check src/server.js && node --check src/session.js && node --check src/config.js && node --check extension/content.js && node --check extension/background.js"
+  }
+}

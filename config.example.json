@@ -1,0 +1,29 @@
+{
+  "meetUrl": "https://meet.google.com/abc-defg-hij",
+  "startTime": "19:00",
+  "classEndTime": "21:30",
+  "hardStopTime": "21:50",
+  "joinEarlyMinutes": 2,
+  "days": [0, 1, 2, 3, 4, 5, 6],
+  "enabled": true,
+
+  "recordingsDir": "~/MeetRecordings",
+  "chromeProfileDir": "~/.config/meetrec-chrome",
+  "chromePath": "",
+  "chromeWindow": "fullscreen",
+
+  "panelHost": "0.0.0.0",
+  "panelPort": 8787,
+  "panelPassword": "changeme",
+
+  "joinRetryMinutes": 10,
+  "giveUpJoiningAfterMinutes": 45,
+  "aloneStopMinutes": 3,
+  "maxRejoins": 5,
+  "keepRecordingsDays": 0,
+
+  "video": { "framerate": 15, "crf": 28, "preset": "veryfast" },
+  "recordOnMac": false,
+  "macScreenDevice": "Capture screen 0",
+  "macAudioDevice": ""
+}

@@ -1,0 +1,16 @@
+[Unit]
+Description=meetRec - auto-join and record the Google Meet class
+After=graphical-session.target pipewire-pulse.service pulseaudio.service
+PartOf=graphical-session.target
+
+[Service]
+WorkingDirectory=@DIR@
+ExecStart=@NODE@ src/server.js
+Restart=always
+RestartSec=10
+# Give a running session time to leave the call and save the file.
+TimeoutStopSec=120
+KillMode=mixed
+
+[Install]
+WantedBy=graphical-session.target

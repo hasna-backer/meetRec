@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>meetRec</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#677085; --line:#e3e6ec; --accent:#1a73e8; --ok:#188038; --warn:#b06000; --bad:#c5221f; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14161b; --card:#1d2027; --ink:#e8eaf0; --muted:#9aa3b5; --line:#2c303a; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:640px; margin:0 auto; padding:16px; }
+  h1 { font-size:20px; margin:4px 0 14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 10px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  input[type=text], input[type=time], input[type=url], input[type=number] { flex:1; min-width:0; padding:10px; border:1px solid var(--line); border-radius:8px; background:transparent; color:inherit; font:inherit; }
+  button { padding:10px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:inherit; font:inherit; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.danger { color:var(--bad); }
+  .status { font-size:18px; font-weight:600; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; background:var(--line); }
+  .s-in_call, .s-done { color:var(--ok); } .s-joining, .s-waiting_admit, .s-starting, .s-stopping { color:var(--warn); } .s-failed { color:var(--bad); }
+  .muted { color:var(--muted); font-size:13px; }
+  ul { list-style:none; padding:0; margin:0; }
+  li { padding:8px 0; border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:8px; }
+  li:first-child { border-top:0; }
+  a { color:var(--accent); }
+  .days label { display:inline-flex; gap:4px; align-items:center; margin-right:8px; }
+  pre { white-space:pre-wrap; font-size:12px; max-height:260px; overflow:auto; margin:0; }
+  #toast { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); background:#333; color:#fff; padding:8px 14px; border-radius:8px; display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>meetRec</h1>
+
+  <section class="card">
+    <h2>Now</h2>
+    <div id="now" class="status">…</div>
+    <div id="nowDetail" class="muted"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="startBtn">Start now</button>
+      <button class="danger" id="stopBtn">Stop</button>
+      <button id="skipBtn">Skip today</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Today's link</h2>
+    <div class="muted" id="todayUrl"></div>
+    <div class="row" style="margin-top:8px">
+      <input type="url" id="overrideUrl" placeholder="Paste a different Meet link for today only">
+      <button id="overrideBtn">Use today</button>
+      <button id="clearOverrideBtn">Clear</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Recordings</h2>
+    <ul id="recs"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Schedule</h2>
+    <div class="row"><input type="url" id="meetUrl" placeholder="Default Meet link"></div>
+    <div class="row" style="margin-top:8px">
+      <label class="muted">Start <input type="time" id="startTime"></label>
+      <label class="muted">Class ends <input type="time" id="classEndTime"></label>
+      <label class="muted">Hard stop <input type="time" id="hardStopTime"></label>
+    </div>
+    <div class="days" id="days" style="margin-top:8px"></div>
+    <div class="row" style="margin-top:8px">
+      <label><input type="checkbox" id="enabled"> Auto-record enabled</label>
+      <label class="muted">Delete after <input type="number" id="keepRecordingsDays" min="0" style="width:70px"> days (0 = never)</label>
+    </div>
+    <div class="row" style="margin-top:10px"><button class="primary" id="saveBtn">Save schedule</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Today's log</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+let loadedConfig = false;
+
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 3000); }
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+const fmtTime = (d) => d ? new Date(d).toLocaleString([], { weekday:'short', hour:'2-digit', minute:'2-digit' }) : '—';
+const fmtSize = (b) => b > 1e9 ? (b/1e9).toFixed(2)+' GB' : (b/1e6).toFixed(0)+' MB';
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function refresh() {
+  let s;
+  try { s = await api('/api/status'); } catch (e) { $('now').textContent = 'Service unreachable'; return; }
+  const ses = s.session;
+  if (ses) {
+    $('now').innerHTML = `<span class="s-${ses.status}">${esc(ses.status.replace('_',' '))}</span> ${ses.recording ? '<span class="pill">● REC</span>' : ''}`;
+    $('nowDetail').textContent = [ses.detail, ses.participants != null ? `${ses.participants} people` : '', ses.file, `stops by ${fmtTime(ses.hardStopAt)}`].filter(Boolean).join(' · ');
+  } else {
+    $('now').textContent = 'Idle';
+    $('nowDetail').textContent = `Next auto-join: ${fmtTime(s.nextRun)}` + (s.history[0] ? ` · last: ${s.history[0].status} (${s.history[0].detail || ''})` : '');
+  }
+  $('startBtn').disabled = !!ses; $('stopBtn').disabled = !ses;
+  $('todayUrl').innerHTML = `${s.todayOverride ? '<b>Override for today:</b> ' : ''}<a href="${esc(s.todayUrl)}" target="_blank" rel="noopener">${esc(s.todayUrl)}</a>`;
+
+  $('recs').innerHTML = s.recordings.length ? s.recordings.map((r) =>
+    `<li><a href="/recordings/${encodeURIComponent(r.name)}" target="_blank">${esc(r.name)}</a><span class="muted">${fmtSize(r.size)}</span></li>`).join('')
+    : '<li class="muted">No recordings yet.</li>';
+
+  if (!loadedConfig) {
+    const c = s.config;
+    for (const k of ['meetUrl','startTime','classEndTime','hardStopTime','keepRecordingsDays']) $(k).value = c[k] ?? '';
+    $('enabled').checked = !!c.enabled;
+    $('days').innerHTML = DAYS.map((d, i) => `<label><input type="checkbox" value="${i}" ${c.days.includes(i) ? 'checked' : ''}>${d}</label>`).join('');
+    loadedConfig = true;
+  }
+  $('log').textContent = await fetch('/api/log').then((r) => r.text()).catch(() => '');
+}
+
+$('startBtn').onclick = () => api('/api/start', {}).then(() => toast('Starting…')).then(refresh).catch((e) => toast(e.message));
+$('stopBtn').onclick = () => confirm('Stop recording now?') && api('/api/stop', {}).then(() => toast('Stopping…')).then(refresh).catch((e) => toast(e.message));
+$('skipBtn').onclick = () => confirm("Don't auto-join today?") && api('/api/skip-today', {}).then(() => toast('Skipped today')).then(refresh);
+$('overrideBtn').onclick = () => api('/api/override', { url: $('overrideUrl').value.trim() }).then((d) => toast(d.note || 'Link set for today')).then(refresh).catch((e) => toast(e.message));
+$('clearOverrideBtn').onclick = () => api('/api/override', { url: '' }).then(() => { $('overrideUrl').value = ''; toast('Using default link'); }).then(refresh);
+$('saveBtn').onclick = () => api('/api/config', {
+  meetUrl: $('meetUrl').value.trim(), startTime: $('startTime').value, classEndTime: $('classEndTime').value,
+  hardStopTime: $('hardStopTime').value, enabled: $('enabled').checked,
+  keepRecordingsDays: Number($('keepRecordingsDays').value) || 0,
+  days: [...document.querySelectorAll('#days input:checked')].map((i) => Number(i.value)),
+}).then(() => toast('Saved')).then(refresh).catch((e) => toast(e.message));
+
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

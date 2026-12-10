@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "meetRec auto-join",
+  "version": "1.0.0",
+  "description": "Turns mic and camera off and joins the scheduled Google Meet when the local meetRec service says so.",
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
